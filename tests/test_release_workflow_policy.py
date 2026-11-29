@@ -64,8 +64,34 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         build = _step_block(self.source, "Build isolated debug smoke-test APK")
         publish = _step_block(self.source, "Publish UNVERIFIED debug device-test APK and digest")
         self.assertIn("flutter build apk --debug", build)
-        self.assertIn('test -s "$apk"', build)
-        self.assertIn('unzip -t "$apk"', build)
+        # The combined guard must reject either an empty file or an invalid ZIP.
+        guard = re.search(r'(?m)^          if \[ ! -s "\$apk" \] \|\| ! unzip -t "\$apk" > /dev/null; then\n([\s\S]*?)^          fi
+        self.assertIn("sha256sum app-debug.apk", build)
+        self.assertIn("life-ai-planner-debug-test-only", publish)
+        self.assertIn("app-debug.apk.sha256", publish)
+        self.assertNotIn("app-release.apk", publish)
+        debug_job = self.source.split("\n  debug-test-apk:\n", 1)[1].split("\n  android-release:\n", 1)[0]
+        self.assertNotRegex(debug_job, r"(?m)^    needs:")
+        self.assertIn("Build isolated debug smoke-test APK", debug_job)
+        self.assertIn("Publish UNVERIFIED debug device-test APK and digest", debug_job)
+        self.assertNotIn("app-release.apk", debug_job)
+        self.assertIn("sha256sum --check app-debug.apk.sha256", build)
+        release = _step_block(self.source, "Publish verified release candidate and digest")
+        self.assertNotIn("app-debug.apk", release)
+
+    def test_diagnostics_survive_failure_without_publishing_apk(self):
+        for name in ("Upload backend test evidence", "Upload Flutter test evidence", "Upload release build diagnostics", "Upload signing diagnostic evidence"):
+            step = _step_block(self.source, name)
+            self.assertRegex(step, r"(?m)^        if: always\(\)\s*$")
+            self.assertNotIn("app-release.apk\n", step)
+
+
+if __name__ == "__main__":
+    unittest.main()
+, build)
+        self.assertIsNotNone(guard, "Missing fail-closed APK integrity guard")
+        self.assertRegex(guard.group(1), r"(?m)^            exit 1$")
+        self.assertLess(guard.end(), build.index("sha256sum app-debug.apk"))
         self.assertIn("sha256sum app-debug.apk", build)
         self.assertIn("life-ai-planner-debug-test-only", publish)
         self.assertIn("app-debug.apk.sha256", publish)
